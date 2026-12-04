@@ -1,70 +1,37 @@
-# Polymarket Odds Dashboard
+# Polymarket 黄金六组采集器
 
-一个只读的 Polymarket 全市场赔率监控仪表盘，使用 Python + Streamlit。
+## 连接方式
+使用 Polymarket 官方公开只读接口：
+- Gamma: https://gamma-api.polymarket.com
+- CLOB: https://clob.polymarket.com
 
-## 功能
+读取公开市场数据不需要 API Key、钱包或私钥。用户之前给出的官方文档/API 域名足够进行只读连接。
 
-- 通过 Gamma API 分页扫描活跃且未关闭的市场
-- 按 24 小时交易量、流动性、关键词和类别筛选
-- 展示 YES / NO 结果价格及多结果市场的各 outcome 价格
-- 查看市场级 best bid / best ask / spread（Gamma 提供的主要结果参考值）
-- 对选中的单个市场调用 CLOB `/price` 获取各结果 token 的 BUY / SELL 报价
-- 使用 SQLite 保存每次手动刷新时的本地价格快照，并绘制本地历史曲线
-- 纯只读：不连接钱包、不需要私钥、不下单
+## 六组数据
+1. 黄金 15 分钟涨跌
+2. 黄金每日涨跌
+3. XAUUSD 2026 年 12 月目标价梯级
+4. GC 黄金 2026 年 12 月目标价梯级
+5. XAUUSD 11 月 30 日周度目标价第一次快照
+6. 同一周度市场第二次独立快照
 
-## 安装
+每行保存目标价、Gamma YES 概率、市场 ID、采集时间和原始市场字段。CLOB midpoint 只做交叉核验，不覆盖 Gamma 概率。周度 first/second 使用追加写入，保留独立时间戳。
 
-建议 Python 3.10 或更新版本。
-
-```bash
-python -m venv .venv
-```
-
-Windows:
-
-```powershell
-.venv\Scripts\activate
-```
-
-macOS / Linux:
-
-```bash
-source .venv/bin/activate
-```
-
-安装依赖：
-
+## 安装运行
 ```bash
 pip install -r requirements.txt
-```
-
-## 启动
-
-```bash
 streamlit run app.py
 ```
 
-浏览器打开 Streamlit 显示的本地地址，通常是 `http://localhost:8501`。
+先点击接口连通性测试；再分别搜索并人工确认五个事件（第 5、6 组共用一个周度事件）。绑定写入 SQLite，重启后保留。
 
-## 使用
-
-1. 左侧选择扫描数量。第一次建议 500 或 2,500。
-2. 点击“立即刷新全市场”。
-3. 使用关键词、最低 24h 交易量和最低流动性筛选。
-4. 选择一个市场，点击“获取此市场各结果的 CLOB 买卖报价”。
-5. 每次刷新会把 Gamma outcome price 快照写入 `polymarket_odds.db`。
-
-## API
-
-- Gamma: `https://gamma-api.polymarket.com/markets`
-- CLOB: `https://clob.polymarket.com/price`
-- CLOB 历史价格接口（可扩展）: `https://clob.polymarket.com/prices-history`
+## 准确性保护
+- `outcomes` 与 `outcomePrices` 按同一索引配对。
+- V1 使用 `clobTokenIds`；V2 使用 `positionIds`，依据 `version` 决定。
+- 只接受唯一 YES/UP/HIGHER/TRUE 结果；无法唯一确认就不保存。
+- 目标价优先使用结构化阈值字段；无法提取时拒绝保存，不把年份/日期当目标价。
+- 一批数据只要任一档缺少目标价或概率，整批拒绝保存。
+- 历史数据使用 SQLite WAL + append-only INSERT。
 
 ## 重要说明
-
-- `outcomePrices` 是市场结果价格参考，不等同于可立即成交的价格。
-- BUY / SELL 报价是对指定 outcome token 的方向性价格。
-- YES / NO 识别基于 Gamma 的 `outcomes` 标签；多结果市场按实际 outcome 标签展示。
-- 本地历史曲线只包含运行本程序后、每次手动刷新时保存的快照，不是官方完整历史。
-- Gamma/CLOB 是在线服务，可能发生限流、字段变化或暂时不可用。
-- 本程序只发起公开 GET 请求；没有交易、钱包或密钥功能。
+本构建环境无法解析 Polymarket API 域名，因此无法代替用户部署环境完成在线端到端验收。首次绑定时请在有网络的 Colab/电脑运行接口测试，并对照 Polymarket 页面确认市场。15 分钟/每日新一期市场需要重新搜索并确认新事件；本版不会在未经确认时擅自切换到相似事件，避免错误市场造成错误数据。
